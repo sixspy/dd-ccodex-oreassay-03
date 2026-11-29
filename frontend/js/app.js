@@ -132,7 +132,7 @@ createApp({
     <main class="main">
       <div class="topbar">
         <h1>{{ title }}</h1>
-        <div class="userbox">其它垂类行业 · 矿业资源化验交割</div>
+        <div class="userbox">其它垂类行业 · 化验封样交割 · 无正式品位证禁止发运放行</div>
       </div>
       <component :is="page" :refresh-key="refreshKey" />
     </main>

@@ -175,6 +175,12 @@ CREATE TABLE IF NOT EXISTS change_history(
   actor TEXT NOT NULL,
   created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS write_slots(
+  resource_key TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  acquired_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sessions(
   token TEXT PRIMARY KEY,
   username TEXT NOT NULL,

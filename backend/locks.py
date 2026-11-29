@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from typing import Annotated
 
@@ -47,6 +48,41 @@ def try_acquire(conn, resource_key: str, holder: str, reason: str = "") -> bool:
         (code, resource_key, holder, "acquire", reason, time.time()),
     )
     return True
+
+
+def claim_slot(conn, resource_key: str, holder: str) -> bool:
+    """原子占位：唯一键插入成功即持有，失败即落败（无锁双成不可发生）。
+
+    仅用于「发运证线互斥」等正式写闸；与 lock_events 审计流互补：
+    write_slots 是硬互斥占位，lock_events 留争用痕迹。
+    """
+    if conn.execute("SELECT holder FROM write_slots WHERE resource_key=?", (resource_key,)).fetchone():
+        return False
+    try:
+        conn.execute(
+            "INSERT INTO write_slots(resource_key,holder,acquired_at) VALUES(?,?,?)",
+            (resource_key, holder, time.time()),
+        )
+        conn.commit()
+        return True
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False
+
+
+def free_slot(conn, resource_key: str, holder: str) -> None:
+    row = conn.execute("SELECT holder FROM write_slots WHERE resource_key=?", (resource_key,)).fetchone()
+    if not row:
+        return
+    if row["holder"] != holder:
+        raise HTTPException(409, "仅占位持有者方可释放")
+    conn.execute("DELETE FROM write_slots WHERE resource_key=?", (resource_key,))
+    conn.commit()
+
+
+def slot_holder(conn, resource_key: str) -> str | None:
+    row = conn.execute("SELECT holder FROM write_slots WHERE resource_key=?", (resource_key,)).fetchone()
+    return row["holder"] if row else None
 
 
 def release(conn, resource_key: str, holder: str | None = None) -> None:

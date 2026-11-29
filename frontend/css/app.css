@@ -233,6 +233,10 @@ body {
   color: #d4c4b6;
 }
 .badge.stub { border-color: var(--warn); color: #e0b07a; }
+.badge.ok { border-color: var(--ok); color: #9ed4b0; }
+.badge.gap { border-color: var(--bad); color: #e8a099; }
+.btn.mini { padding: 0.25rem 0.55rem; font-size: 0.78rem; }
+.msg.warn { color: #e0b07a; }
 .stub-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

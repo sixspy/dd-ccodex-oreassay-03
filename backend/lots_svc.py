@@ -52,6 +52,41 @@ def get_lot(lot_id: int, user=Depends(current_user)):
         return row_to_dict(row)
 
 
+@router.get("/{lot_id}/cert-check")
+def lot_cert_check(lot_id: int, user=Depends(current_user)):
+    """矿批证线勾对：本批自有正式证、交割单、放行条是否同批矿号对齐。"""
+    with connect() as conn:
+        lot = conn.execute("SELECT * FROM ore_lots WHERE id=?", (lot_id,)).fetchone()
+        if not lot:
+            raise HTTPException(404, "矿批不存在")
+        cert = conn.execute(
+            "SELECT gc.*, ss.lot_id cert_lot_id FROM grade_certs gc "
+            "JOIN sample_seals ss ON ss.id=gc.sample_id "
+            "WHERE ss.lot_id=? AND gc.cert_kind='official' AND gc.status='active' "
+            "ORDER BY gc.id DESC LIMIT 1",
+            (lot_id,),
+        ).fetchone()
+        settle = conn.execute(
+            "SELECT * FROM settle_tonnes WHERE lot_id=? AND status='posted' ORDER BY id DESC LIMIT 1",
+            (lot_id,),
+        ).fetchone()
+        shipped = conn.execute(
+            "SELECT * FROM ship_releases WHERE lot_id=? AND status='released' ORDER BY id DESC LIMIT 1",
+            (lot_id,),
+        ).fetchone()
+        return {
+            "lot_id": lot_id,
+            "lot_code": lot["code"],
+            "lot_status": lot["status"],
+            "official_cert": row_to_dict(cert) if cert else None,
+            "settle": row_to_dict(settle) if settle else None,
+            "release": row_to_dict(shipped) if shipped else None,
+            "cert_status": "present" if cert else "missing",
+            "same_batch_aligned": bool(cert and settle and cert["cert_lot_id"] == lot_id),
+            "note": lot["note"],
+        }
+
+
 @router.post("")
 def create_lot(body: LotBody, user=Depends(require_roles("assayer", "admin"))):
     with connect() as conn:

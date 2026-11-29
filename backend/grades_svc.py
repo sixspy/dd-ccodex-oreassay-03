@@ -30,10 +30,50 @@ def list_grades(user=Depends(current_user)):
     with connect() as conn:
         return rows_to_list(
             conn.execute(
-                "SELECT g.*, s.code sample_code FROM grade_certs g "
-                "JOIN sample_seals s ON s.id=g.sample_id ORDER BY g.id DESC"
+                "SELECT g.*, s.code sample_code, s.lot_id lot_id, l.code lot_code "
+                "FROM grade_certs g "
+                "JOIN sample_seals s ON s.id=g.sample_id "
+                "JOIN ore_lots l ON l.id=s.lot_id ORDER BY g.id DESC"
             ).fetchall()
         )
+
+
+@router.get("/ledger")
+def cert_ledger(user=Depends(current_user)):
+    """证册索引：正式证逐张挂矿批号，供发运队列跨表勾对；缺口单独列。"""
+    with connect() as conn:
+        certs = rows_to_list(
+            conn.execute(
+                "SELECT g.code, g.cert_kind, g.status, g.cu_grade, g.issued_at, "
+                "s.lot_id lot_id, l.code lot_code, s.code sample_code "
+                "FROM grade_certs g "
+                "JOIN sample_seals s ON s.id=g.sample_id "
+                "JOIN ore_lots l ON l.id=s.lot_id "
+                "WHERE g.cert_kind='official' AND g.status='active' "
+                "ORDER BY l.id, g.id"
+            ).fetchall()
+        )
+        gapped = rows_to_list(
+            conn.execute(
+                """
+                SELECT l.id lot_id, l.code lot_code,
+                       (SELECT st.code FROM settle_tonnes st
+                         WHERE st.lot_id=l.id AND st.status='posted' ORDER BY st.id DESC LIMIT 1) settle_code,
+                       (SELECT gc.code FROM settle_tonnes st
+                         JOIN grade_certs gc ON gc.id=st.grade_cert_id
+                         WHERE st.lot_id=l.id AND st.status='posted'
+                         ORDER BY st.id DESC LIMIT 1) borrowed_cert_code
+                FROM ore_lots l
+                WHERE l.status IN ('settling','released')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM sample_seals ss JOIN grade_certs gc ON gc.sample_id=ss.id
+                    WHERE ss.lot_id=l.id AND gc.cert_kind='official' AND gc.status='active'
+                  )
+                ORDER BY l.id
+                """
+            ).fetchall()
+        )
+        return {"certs": certs, "gapped_lots": gapped, "note": "证册正式位与发运队列须同批矿号对齐"}
 
 
 @router.get("/{cert_id}")
